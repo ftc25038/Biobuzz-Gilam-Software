@@ -22,8 +22,10 @@ public class MainCode extends OpMode {
     private DcMotor bkl = null; // 1 on Expansion Hub
     private DcMotorEx shooter = null; // 2 on Expansion Hub
 
-    // Constant shooter velocity in ticks per second (adjust to your motor & flywheel)
-    private static double SHOOTER_TARGET_VELOCITY = 1800.0;
+    // Target encoder position in ticks (stops once reached)
+    private static final int SHOOTER_TARGET_TICKS = 1000;
+    private static final double SHOOTER_TICKS = 28;
+    private static final double SHOOTER_RUN_POWER = 0.5;
 
     // Declare Timer
     private ElapsedTime runtime = new ElapsedTime();
@@ -49,7 +51,7 @@ public class MainCode extends OpMode {
         bkr.setDirection(DcMotorSimple.Direction.FORWARD);
 
         picker.setDirection(DcMotorSimple.Direction.FORWARD);
-        shooter.setDirection(DcMotorSimple.Direction.FORWARD);
+        shooter.setDirection(DcMotorSimple.Direction.REVERSE);
 
         // Set zero power behavior
         frl.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
@@ -58,10 +60,12 @@ public class MainCode extends OpMode {
         bkr.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
         picker.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        shooter.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
+        shooter.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
-        // Enable velocity PID control (requires a working encoder on the shooter motor)
-        shooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        // Encoders: reset to 0, set target position, and switch to RUN_TO_POSITION
+        shooter.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
+        shooter.setTargetPosition(SHOOTER_TARGET_TICKS);
+        shooter.setMode(DcMotor.RunMode.RUN_TO_POSITION);
     }
 
     @Override
@@ -93,25 +97,24 @@ public class MainCode extends OpMode {
             picker.setPower(0);
         }
 
-        // Constant Velocity Shooter Controls
-        if (gamepad1.right_trigger > 0.05) {
-            shooter.setVelocity(SHOOTER_TARGET_VELOCITY);
+        // Target-position shooter control: moves to SHOOTER_TARGET_TICKS and stops
+        if (gamepad1.start) {
+            if (shooter.isBusy() || Math.abs(shooter.getCurrentPosition()) < Math.abs(SHOOTER_TARGET_TICKS)) {
+                shooter.setPower(SHOOTER_RUN_POWER);
+            } else {
+                shooter.setPower(0.0);
+            }
         } else {
-            shooter.setVelocity(0.0);
+            shooter.setPower(0.0);
         }
 
-
-
         if (gamepad1.b) {
-            SHOOTER_TARGET_VELOCITY+= 10;
+            // Reserved as in original structure
         }
 
         if (gamepad1.a) {
-            SHOOTER_TARGET_VELOCITY-= 10;
+            // Reserved as in original structure
         }
-
-
-
 
         // Driving Controls using D-Pad
         if (gamepad1.dpad_up) {
@@ -146,8 +149,10 @@ public class MainCode extends OpMode {
         }
 
         // Feedback
-        telemetry.addData("Shooter Target Vel", "%.1f ticks/s", SHOOTER_TARGET_VELOCITY);
+        telemetry.addData("Shooter Target Ticks", SHOOTER_TARGET_TICKS);
         telemetry.addData("Shooter Actual Vel", "%.1f ticks/s", shooter.getVelocity());
+        telemetry.addData("Encoder Value: ", shooter.getCurrentPosition());
+        telemetry.addData("Shooter Busy", shooter.isBusy());
         telemetry.addData("Motors", "FL (%.2f), BL (%.2f), FR (%.2f), BR (%.2f)",
                 frontLeftPower, backLeftPower, frontRightPower, backRightPower);
         telemetry.update();
