@@ -5,6 +5,7 @@ import com.qualcomm.robotcore.eventloop.opmode.TeleOp;
 import com.qualcomm.robotcore.hardware.DcMotor;
 import com.qualcomm.robotcore.hardware.DcMotorEx;
 import com.qualcomm.robotcore.hardware.DcMotorSimple;
+import com.qualcomm.robotcore.hardware.PIDFCoefficients;
 import com.qualcomm.robotcore.hardware.Servo;
 import com.qualcomm.robotcore.util.ElapsedTime;
 
@@ -15,7 +16,7 @@ public class MainCode extends OpMode {
     private DcMotor bkr = null; // 1 on Control Hub
     private DcMotor picker = null; // 2 on Control Hub
 
-    private Servo arm; // 0 on Control Hub
+//    private Servo arm; // 0 on Control Hub
 
     // Declare Expansion Hub Devices
     private DcMotor frl = null; // 0 on Expansion Hub
@@ -23,9 +24,9 @@ public class MainCode extends OpMode {
     private DcMotorEx shooter = null; // 2 on Expansion Hub
 
     // Target encoder position in ticks (stops once reached)
-    private static final int SHOOTER_TARGET_TICKS = 1000;
-    private static final double SHOOTER_TICKS = 28;
-    private static final double SHOOTER_RUN_POWER = 0.5;
+    private static final int SHOOTER_TARGET_VELOCITY = 1300;
+    private static final int SHOOTER_TOLERANCE = 30;
+
 
     // Declare Timer
     private ElapsedTime runtime = new ElapsedTime();
@@ -39,7 +40,7 @@ public class MainCode extends OpMode {
         picker = hardwareMap.dcMotor.get("picker");
         bkl = hardwareMap.dcMotor.get("bkl");
         shooter = hardwareMap.get(DcMotorEx.class, "shooter");
-        arm = hardwareMap.servo.get("arm");
+//        arm = hardwareMap.servo.get("arm");
 
         runtime.reset(); // reset timer
         telemetry.addData("Init Started, Time: ", "%.2f seconds", runtime.seconds());
@@ -60,12 +61,10 @@ public class MainCode extends OpMode {
         bkr.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
 
         picker.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
-        shooter.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.BRAKE);
+        shooter.setZeroPowerBehavior(DcMotor.ZeroPowerBehavior.FLOAT);
 
-        // Encoders: reset to 0, set target position, and switch to RUN_TO_POSITION
-        shooter.setMode(DcMotor.RunMode.STOP_AND_RESET_ENCODER);
-        shooter.setTargetPosition(SHOOTER_TARGET_TICKS);
-        shooter.setMode(DcMotor.RunMode.RUN_TO_POSITION);
+        shooter.setMode(DcMotor.RunMode.RUN_USING_ENCODER);
+        shooter.setPIDFCoefficients(DcMotor.RunMode.RUN_USING_ENCODER, new PIDFCoefficients(40, 0, 0, 12.5));
     }
 
     @Override
@@ -97,16 +96,12 @@ public class MainCode extends OpMode {
             picker.setPower(0);
         }
 
-        // Target-position shooter control: moves to SHOOTER_TARGET_TICKS and stops
-        if (gamepad1.start) {
-            if (shooter.isBusy() || Math.abs(shooter.getCurrentPosition()) < Math.abs(SHOOTER_TARGET_TICKS)) {
-                shooter.setPower(SHOOTER_RUN_POWER);
-            } else {
-                shooter.setPower(0.0);
-            }
+        if (gamepad1.y){
+            shooter.setVelocity(SHOOTER_TARGET_VELOCITY);
         } else {
-            shooter.setPower(0.0);
+            shooter.setVelocity(0);
         }
+
 
         if (gamepad1.b) {
             // Reserved as in original structure
@@ -142,14 +137,7 @@ public class MainCode extends OpMode {
             bkr.setPower(0.5);
         }
 
-        if (gamepad1.y) {
-            arm.setPosition(0.4);
-        } else {
-            arm.setPosition(0.5);
-        }
-
         // Feedback
-        telemetry.addData("Shooter Target Ticks", SHOOTER_TARGET_TICKS);
         telemetry.addData("Shooter Actual Vel", "%.1f ticks/s", shooter.getVelocity());
         telemetry.addData("Encoder Value: ", shooter.getCurrentPosition());
         telemetry.addData("Shooter Busy", shooter.isBusy());
